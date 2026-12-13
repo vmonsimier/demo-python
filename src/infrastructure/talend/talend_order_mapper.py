@@ -8,11 +8,10 @@ class TalendOrderMapper:
 
     def map(self, source: OrderEntity) -> dict[str, Any]:
         return {
-            "order_ref": source.number.lstrip("#"),
-            "customer_email": source.email.lower(),
+            "order_ref": source.external_id,
             "order_date": source.updated_at.strftime("%Y%m%d"),  # AS/400 : dates en AAAAMMJJ
             "lines": [
-                {"sku": line.sku.upper(), "qty": line.quantity, "unit_price": str(line.unit_price)}
+                {"article_code": line.product_ref.upper(), "qty": line.quantity}
                 for line in source.lines
             ],
         }

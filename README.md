@@ -95,6 +95,6 @@ uv run uvicorn api.api:create_app --factory --app-dir src
 1. **Flux stock réel** : brancher `TalendStockGateway` et `ShopifyStockGateway`, lancer `StockService` à intervalles réguliers.
 2. **Réconciliation** : comparer régulièrement Shopify, notre base et l'ERP pour rattraper un webhook perdu.
 3. **Vraie file d'attente** : le webhook écrit seulement dans `webhook_inbox` et répond 200 ; un worker fait le reste, avec reprises (`replay_failed_orders`).
-4. **Dashboard sur Postgres** : commandes par statut, `FAILED` avec leur `last_error`, délais d'envoi.
+4. **Dashboard sur Postgres** : commandes par statut, `FAILED` avec leur `error`, délais d'envoi.
 5. **Disponibilité** : plusieurs instances derrière Docker Swarm. Le dédoublonnage tient, car il repose sur la contrainte UNIQUE de `webhook_inbox`.
 6. **Dédoublonnage côté AS/400** : clé unique sur la référence de commande, pour qu'un double envoi ne crée jamais deux commandes.

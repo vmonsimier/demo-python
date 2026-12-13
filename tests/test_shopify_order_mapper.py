@@ -1,7 +1,6 @@
 """ShopifyOrderMapper : JSON Shopify -> OrderEntity."""
 
 from datetime import UTC, datetime
-from decimal import Decimal
 
 import pytest
 
@@ -24,18 +23,12 @@ def test_maps_a_shopify_order() -> None:
     order = ShopifyOrderMapper().map(PAYLOAD)
 
     assert order.external_id == "5800000001001"  # id numérique Shopify -> texte
-    assert order.number == "#1001"
-    assert order.email == "client@example.com"
     assert order.updated_at == datetime(2026, 12, 1, 10, 30, tzinfo=UTC)
-    assert order.lines == [
-        OrderLine(sku="GIEN-01", quantity=6, unit_price=Decimal("42.00")),
-        OrderLine(sku="LELIEVRE-02", quantity=1, unit_price=Decimal("89.90")),
+    assert order.lines == [  # sku Shopify -> product_ref ; le reste est ignoré
+        OrderLine(product_ref="GIEN-01", quantity=6),
+        OrderLine(product_ref="LELIEVRE-02", quantity=1),
     ]
     assert order.status is SyncStatus.PENDING
-
-
-def test_missing_email_becomes_empty() -> None:
-    assert ShopifyOrderMapper().map({**PAYLOAD, "email": None}).email == ""
 
 
 def test_missing_field_raises() -> None:

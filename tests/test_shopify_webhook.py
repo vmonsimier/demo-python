@@ -55,7 +55,7 @@ def test_valid_webhook_is_processed(client: TestClient, erp: FakeErpGateway) -> 
 
     assert response.status_code == 200
     assert response.json() == {"status": "SENT_TO_ERP"}
-    assert [order.number for order in erp.sent] == ["#1001"]
+    assert [order.external_id for order in erp.sent] == ["1001"]
 
 
 def test_invalid_signature_is_rejected(client: TestClient, erp: FakeErpGateway) -> None:

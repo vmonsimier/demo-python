@@ -1,7 +1,6 @@
 """Cas d'usage OrderService, avec le repository en mémoire et de faux ERP."""
 
 from datetime import UTC, datetime
-from decimal import Decimal
 
 import pytest
 
@@ -30,10 +29,8 @@ class BrokenErpGateway:
 def make_order(day: int = 1) -> OrderEntity:
     return OrderEntity(
         external_id="1001",
-        number="#1001",
-        email="client@example.com",
         updated_at=datetime(2026, 12, day, tzinfo=UTC),
-        lines=[OrderLine(sku="GIEN-01", quantity=2, unit_price=Decimal("42.00"))],
+        lines=[OrderLine(product_ref="GIEN-01", quantity=2)],
     )
 
 
@@ -113,4 +110,4 @@ def test_erp_error_marks_the_order_failed_with_the_reason(
     saved = repository.get_by_external_id("1001")
     assert saved is not None  # la commande n'est pas perdue
     assert saved.status is SyncStatus.FAILED
-    assert saved.last_error == "AS/400 injoignable"
+    assert saved.error == "AS/400 injoignable"

@@ -1,7 +1,7 @@
 from copy import deepcopy
 from uuid import UUID
 
-from business.order.order_entity import OrderEntity
+from business.order.order_entity import OrderEntity, SyncStatus
 
 
 class InMemoryOrderRepository:
@@ -45,4 +45,8 @@ class InMemoryOrderRepository:
         return True
 
     def list_unconfirmed(self) -> list[OrderEntity]:
-        return [deepcopy(order) for order in self._orders.values() if order.reserves_stock]
+        return [
+            deepcopy(order)
+            for order in self._orders.values()
+            if order.status is not SyncStatus.CONFIRMED_BY_ERP
+        ]

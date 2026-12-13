@@ -1,7 +1,7 @@
 from collections import Counter
 
 from base.base_service import BaseService
-from business.order.order_entity import OrderEntity
+from business.order.order_entity import OrderEntity, SyncStatus
 from business.order.order_repository import OrderRepository
 from business.stock.ecommerce_stock_gateway import EcommerceStockGateway
 from business.stock.erp_stock_gateway import ErpStockGateway
@@ -17,12 +17,15 @@ def compute_stock_to_publish(
     """
     reserved: Counter[str] = Counter()
     for order in orders:
-        if order.reserves_stock:
+        if order.status is not SyncStatus.CONFIRMED_BY_ERP:  # confirmée = déjà dans le stock ERP
             for line in order.lines:
-                reserved[line.sku] += line.quantity
+                reserved[line.product_ref] += line.quantity
     # Jamais de stock négatif publié : 0 suffit à bloquer la vente.
     return [
-        StockEntity(sku=item.sku, quantity=max(0, item.quantity - reserved[item.sku]))
+        StockEntity(
+            product_ref=item.product_ref,
+            quantity=max(0, item.quantity - reserved[item.product_ref]),
+        )
         for item in erp_stock
     ]
 

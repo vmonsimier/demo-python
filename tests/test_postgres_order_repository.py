@@ -6,7 +6,6 @@ Les tests sont ignorés si elle n'est pas joignable.
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -37,12 +36,10 @@ def repository() -> Iterator[PostgresOrderRepository]:
 def make_order(external_id: str = "1001") -> OrderEntity:
     return OrderEntity(
         external_id=external_id,
-        number="#1001",
-        email="client@example.com",
         updated_at=datetime(2026, 12, 1, 10, 30, tzinfo=UTC),
         lines=[
-            OrderLine(sku="GIEN-01", quantity=6, unit_price=Decimal("42.00")),
-            OrderLine(sku="LELIEVRE-02", quantity=1, unit_price=Decimal("89.90")),
+            OrderLine(product_ref="GIEN-01", quantity=6),
+            OrderLine(product_ref="LELIEVRE-02", quantity=1),
         ],
     )
 
@@ -55,7 +52,7 @@ def test_added_order_is_read_back(repository: PostgresOrderRepository) -> None:
 
     assert found is not None
     assert found.id == order.id
-    assert found.lines == order.lines  # ordre des lignes et Decimal conservés
+    assert found.lines == order.lines  # ordre des lignes conservé
     assert found.updated_at == order.updated_at
     assert found.status is SyncStatus.PENDING
 
@@ -63,15 +60,14 @@ def test_added_order_is_read_back(repository: PostgresOrderRepository) -> None:
 def test_update_persists_the_status_change(repository: PostgresOrderRepository) -> None:
     order = make_order()
     repository.add(order)
-    order.mark_failed("AS/400 injoignable")
+    order.change_status(SyncStatus.FAILED, error="AS/400 injoignable")
 
     repository.update(order)
 
     found = repository.get(order.id)
     assert found is not None
     assert found.status is SyncStatus.FAILED
-    assert found.last_error == "AS/400 injoignable"
-    assert found.attempts == 1
+    assert found.error == "AS/400 injoignable"
 
 
 def test_update_of_unknown_order_raises(repository: PostgresOrderRepository) -> None:
@@ -93,8 +89,7 @@ def test_webhook_is_registered_only_once(repository: PostgresOrderRepository) ->
 
 def test_list_unconfirmed_skips_confirmed_orders(repository: PostgresOrderRepository) -> None:
     pending, confirmed = make_order("1"), make_order("2")
-    confirmed.mark_sent_to_erp()
-    confirmed.mark_confirmed("AS400-9")
+    confirmed.status = SyncStatus.CONFIRMED_BY_ERP
     repository.add(pending)
     repository.add(confirmed)
 

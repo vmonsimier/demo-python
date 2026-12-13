@@ -1,4 +1,3 @@
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -9,8 +8,7 @@ from psycopg_pool import ConnectionPool
 from business.order.order_entity import OrderEntity, OrderLine, SyncStatus
 
 SELECT_ORDER = """
-    SELECT o.id, o.external_id, o.number, o.email, o.updated_at, o.lines,
-           x.status, x.attempts, x.last_error, x.erp_order_number
+    SELECT o.id, o.external_id, o.updated_at, o.lines, x.status, x.error
     FROM orders o JOIN erp_outbox x ON x.order_id = o.id
 """
 
@@ -25,49 +23,25 @@ class PostgresOrderRepository:
         # Un seul bloc "with" = une seule transaction : commande et statut ensemble, ou rien.
         with self.pool.connection() as conn:
             conn.execute(
-                """INSERT INTO orders (id, external_id, number, email, updated_at, lines)
-                   VALUES (%s, %s, %s, %s, %s, %s)""",
-                (
-                    entity.id,
-                    entity.external_id,
-                    entity.number,
-                    entity.email,
-                    entity.updated_at,
-                    _lines_json(entity),
-                ),
+                "INSERT INTO orders (id, external_id, updated_at, lines) VALUES (%s, %s, %s, %s)",
+                (entity.id, entity.external_id, entity.updated_at, _lines_json(entity)),
             )
             conn.execute(
-                """INSERT INTO erp_outbox (order_id, status, attempts, last_error, erp_order_number)
-                   VALUES (%s, %s, %s, %s, %s)""",
-                (
-                    entity.id,
-                    entity.status,
-                    entity.attempts,
-                    entity.last_error,
-                    entity.erp_order_number,
-                ),
+                "INSERT INTO erp_outbox (order_id, status, error) VALUES (%s, %s, %s)",
+                (entity.id, entity.status, entity.error),
             )
 
     def update(self, entity: OrderEntity) -> None:
         with self.pool.connection() as conn:
             cursor = conn.execute(
-                """UPDATE orders SET number = %s, email = %s, updated_at = %s, lines = %s
-                   WHERE id = %s""",
-                (entity.number, entity.email, entity.updated_at, _lines_json(entity), entity.id),
+                "UPDATE orders SET updated_at = %s, lines = %s WHERE id = %s",
+                (entity.updated_at, _lines_json(entity), entity.id),
             )
             if cursor.rowcount == 0:
                 raise ValueError(f"Commande {entity.id} inconnue")
             conn.execute(
-                """UPDATE erp_outbox SET status = %s, attempts = %s, last_error = %s,
-                       erp_order_number = %s
-                   WHERE order_id = %s""",
-                (
-                    entity.status,
-                    entity.attempts,
-                    entity.last_error,
-                    entity.erp_order_number,
-                    entity.id,
-                ),
+                "UPDATE erp_outbox SET status = %s, error = %s WHERE order_id = %s",
+                (entity.status, entity.error, entity.id),
             )
 
     def get(self, entity_id: UUID) -> OrderEntity | None:
@@ -101,12 +75,9 @@ class PostgresOrderRepository:
 
 
 def _lines_json(entity: OrderEntity) -> Jsonb:
-    """Lignes de commande -> JSONB (prix en texte : le JSON n'a pas de Decimal)."""
+    """Lignes de commande -> JSONB."""
     return Jsonb(
-        [
-            {"sku": line.sku, "quantity": line.quantity, "unit_price": str(line.unit_price)}
-            for line in entity.lines
-        ]
+        [{"product_ref": line.product_ref, "quantity": line.quantity} for line in entity.lines]
     )
 
 
@@ -115,17 +86,11 @@ def _to_entity(row: dict[str, Any]) -> OrderEntity:
     return OrderEntity(
         id=row["id"],
         external_id=row["external_id"],
-        number=row["number"],
-        email=row["email"],
         updated_at=row["updated_at"],
         lines=[
-            OrderLine(
-                sku=line["sku"], quantity=line["quantity"], unit_price=Decimal(line["unit_price"])
-            )
+            OrderLine(product_ref=line["product_ref"], quantity=line["quantity"])
             for line in row["lines"]
         ],
         status=SyncStatus(row["status"]),
-        attempts=row["attempts"],
-        last_error=row["last_error"],
-        erp_order_number=row["erp_order_number"],
+        error=row["error"],
     )

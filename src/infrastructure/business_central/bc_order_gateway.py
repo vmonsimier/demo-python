@@ -22,15 +22,13 @@ class BusinessCentralOrderGateway:
 
     def send(self, order: OrderEntity) -> None:
         body = {
-            "externalDocumentNumber": order.number,
+            "externalDocumentNumber": order.external_id,
             "customerNumber": "WEB",  # client générique des ventes web (à confirmer)
-            "email": order.email,
             "salesOrderLines": [
                 {
                     "lineType": "Item",
-                    "lineObjectNumber": line.sku,
+                    "lineObjectNumber": line.product_ref,
                     "quantity": line.quantity,
-                    "unitPrice": float(line.unit_price),
                 }
                 for line in order.lines
             ],

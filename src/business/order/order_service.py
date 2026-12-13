@@ -3,7 +3,7 @@ from enum import StrEnum
 
 from base.base_service import BaseService
 from business.order.erp_order_gateway import ErpOrderGateway
-from business.order.order_entity import OrderEntity
+from business.order.order_entity import OrderEntity, SyncStatus
 from business.order.order_repository import OrderRepository
 
 
@@ -42,10 +42,10 @@ class OrderService(BaseService):
         try:
             self.erp_order_gateway.send(order)
         except Exception as error:  # toute erreur du connecteur : on garde la raison
-            order.mark_failed(str(error))
+            order.change_status(SyncStatus.FAILED, error=str(error))
             outcome = ReceiveOutcome.FAILED
         else:
-            order.mark_sent_to_erp()
+            order.change_status(SyncStatus.SENT_TO_ERP)
             outcome = ReceiveOutcome.SENT_TO_ERP
         self.repository.update(order)
         return outcome
