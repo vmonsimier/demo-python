@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from api.api import create_app
 from business.order.order_entity import OrderEntity
 from business.order.order_service import OrderService
-from infrastructure.database.in_memory_order_repository import InMemoryOrderRepository
+from infrastructure.in_memory.in_memory_order_repository import InMemoryOrderRepository
 
 SECRET = "test-secret"
 URL = "/webhooks/shopify/orders"

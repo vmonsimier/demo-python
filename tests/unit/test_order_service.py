@@ -6,7 +6,7 @@ import pytest
 
 from business.order.order_entity import OrderEntity, OrderLine, SyncStatus
 from business.order.order_service import OrderService, ReceiveOutcome
-from infrastructure.database.in_memory_order_repository import InMemoryOrderRepository
+from infrastructure.in_memory.in_memory_order_repository import InMemoryOrderRepository
 
 
 class FakeErpGateway:
@@ -102,3 +102,30 @@ def test_erp_error_marks_the_order_failed_with_the_reason(
     assert saved is not None  # la commande n'est pas perdue
     assert saved.status is SyncStatus.FAILED
     assert saved.error == "AS/400 injoignable"
+
+
+class LateRepository(InMemoryOrderRepository):
+    """Simule deux livraisons simultanées du même webhook : la première lecture ne voit pas
+    encore la commande, que l'autre requête enregistre juste avant notre add()."""
+
+    def __init__(self, concurrent: OrderEntity) -> None:
+        super().__init__()
+        self.concurrent: OrderEntity | None = concurrent
+
+    def get_by_external_id(self, external_id: str) -> OrderEntity | None:
+        if self.concurrent is not None:
+            self.add(self.concurrent)
+            self.concurrent = None
+            return None
+        return super().get_by_external_id(external_id)
+
+
+def test_simultaneous_delivery_is_outdated_not_an_error(erp: FakeErpGateway) -> None:
+    repository = LateRepository(concurrent=make_order(day=1))
+    service = OrderService(repository, erp)
+
+    outcome = service.receive(make_order(day=1))
+
+    assert outcome is ReceiveOutcome.OUTDATED  # même version : l'autre requête s'en occupe
+    assert erp.sent == []
+    assert len(repository.get_all()) == 1

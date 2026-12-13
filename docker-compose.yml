@@ -6,6 +6,6 @@ services:
       POSTGRES_PASSWORD: demo
       POSTGRES_DB: orders
     ports:
-      - "5432:5432"
+      - "5433:5432"  # 5433 côté machine : évite un Postgres local déjà sur 5432
     volumes:
-      - ./sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - ./src/infrastructure/database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro

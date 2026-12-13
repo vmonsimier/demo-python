@@ -2,6 +2,7 @@ from dataclasses import replace
 from enum import StrEnum
 
 from base.base_service import BaseService
+from business.exceptions import OrderAlreadyExists
 from business.order.erp_order_gateway import ErpOrderGateway
 from business.order.order_entity import OrderEntity, SyncStatus
 from business.order.order_repository import OrderRepository
@@ -26,10 +27,17 @@ class OrderService(BaseService):
         # On enregistre AVANT d'appeler l'ERP : si l'ERP échoue, la commande n'est pas perdue.
         known = self.repository.get_by_external_id(order.external_id)
         if known is None:
-            self.repository.add(order)
-        elif order.updated_at <= known.updated_at:
-            return ReceiveOutcome.OUTDATED
-        else:
+            try:
+                self.repository.add(order)
+            except OrderAlreadyExists:
+                # Même webhook livré deux fois en même temps : l'autre requête l'a enregistrée
+                # entre notre lecture et notre ajout : on la relit, puis règle de version.
+                known = self.repository.get_by_external_id(order.external_id)
+                if known is None:
+                    raise
+        if known is not None:
+            if order.updated_at <= known.updated_at:
+                return ReceiveOutcome.OUTDATED
             # Même commande, version plus récente : nouvel objet avec l'identifiant connu
             # (on ne modifie pas l'id d'un objet existant, son hash en dépend).
             order = replace(order, id=known.id)

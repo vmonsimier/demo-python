@@ -40,8 +40,10 @@ Le choix des implémentations se fait **uniquement** dans `api/api.py` :
 src/api/             entrée : app FastAPI (assemblage), webhook, CLI
 src/base/            contrats communs (entité, repository, gateway, mapper, service)
 src/business/        le métier : entités, interfaces (Protocol), services
-src/infrastructure/  implémentations : database, shopify, talend, business_central
-sql/schema.sql       tables webhook_inbox, orders, erp_outbox
+src/infrastructure/  implémentations : database (Postgres + schema.sql), in_memory, shopify,
+                     talend, business_central
+tests/unit/          métier et mappers, sans base
+tests/contract/      contrat OrderRepository, joué sur la mémoire ET sur Postgres
 scripts/             faux webhook Shopify signé
 ```
 
@@ -60,10 +62,11 @@ on échange. Interfaces dans `business/`, implémentations `<techno>_<concept>_<
 
 ```bash
 uv sync                                    # crée .venv avec les dépendances + le groupe dev
-uv run pytest                              # tests Postgres ignorés si la base est absente
+uv run pytest                              # tests Postgres ignorés sans DATABASE_URL
 uv run ruff check . && uv run mypy
 
-docker compose up -d                       # optionnel : PostgreSQL + sql/schema.sql
+docker compose up -d                       # optionnel : PostgreSQL + schema.sql
+$env:DATABASE_URL = "postgresql://demo:demo@localhost:5433/orders"   # voir .env.example
 ```
 
 Démo (PowerShell ; en bash : `export VAR=...`) :
