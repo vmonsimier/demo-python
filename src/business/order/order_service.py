@@ -1,3 +1,4 @@
+from dataclasses import replace
 from enum import StrEnum
 
 from base.base_service import BaseService
@@ -26,14 +27,18 @@ class OrderService(BaseService):
         if not self.repository.register_webhook(webhook_id, payload):
             return ReceiveOutcome.DUPLICATE
 
-        known = self.repository.get_by_external_id(order.external_id)
-        if known is not None:
-            if order.updated_at <= known.updated_at:
-                return ReceiveOutcome.OUTDATED
-            order.id = known.id  # même commande, version plus récente
-
         # On enregistre AVANT d'appeler l'ERP : si l'ERP échoue, la commande n'est pas perdue.
-        self.repository.save(order)
+        known = self.repository.get_by_external_id(order.external_id)
+        if known is None:
+            self.repository.add(order)
+        elif order.updated_at <= known.updated_at:
+            return ReceiveOutcome.OUTDATED
+        else:
+            # Même commande, version plus récente : nouvel objet avec l'identifiant connu
+            # (on ne modifie pas l'id d'un objet existant, son hash en dépend).
+            order = replace(order, id=known.id)
+            self.repository.update(order)
+
         try:
             self.erp_order_gateway.send(order)
         except Exception as error:  # toute erreur du connecteur : on garde la raison
@@ -42,5 +47,5 @@ class OrderService(BaseService):
         else:
             order.mark_sent_to_erp()
             outcome = ReceiveOutcome.SENT_TO_ERP
-        self.repository.save(order)
+        self.repository.update(order)
         return outcome

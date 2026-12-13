@@ -21,34 +21,24 @@ class PostgresOrderRepository:
     def __init__(self, pool: ConnectionPool) -> None:
         self.pool = pool
 
-    def save(self, entity: OrderEntity) -> None:
-        lines = [
-            {"sku": line.sku, "quantity": line.quantity, "unit_price": str(line.unit_price)}
-            for line in entity.lines
-        ]
+    def add(self, entity: OrderEntity) -> None:
         # Un seul bloc "with" = une seule transaction : commande et statut ensemble, ou rien.
         with self.pool.connection() as conn:
             conn.execute(
                 """INSERT INTO orders (id, external_id, number, email, updated_at, lines)
-                   VALUES (%s, %s, %s, %s, %s, %s)
-                   ON CONFLICT (id) DO UPDATE SET number = EXCLUDED.number,
-                       email = EXCLUDED.email, updated_at = EXCLUDED.updated_at,
-                       lines = EXCLUDED.lines""",
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
                 (
                     entity.id,
                     entity.external_id,
                     entity.number,
                     entity.email,
                     entity.updated_at,
-                    Jsonb(lines),
+                    _lines_json(entity),
                 ),
             )
             conn.execute(
                 """INSERT INTO erp_outbox (order_id, status, attempts, last_error, erp_order_number)
-                   VALUES (%s, %s, %s, %s, %s)
-                   ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status,
-                       attempts = EXCLUDED.attempts, last_error = EXCLUDED.last_error,
-                       erp_order_number = EXCLUDED.erp_order_number""",
+                   VALUES (%s, %s, %s, %s, %s)""",
                 (
                     entity.id,
                     entity.status,
@@ -58,9 +48,34 @@ class PostgresOrderRepository:
                 ),
             )
 
+    def update(self, entity: OrderEntity) -> None:
+        with self.pool.connection() as conn:
+            cursor = conn.execute(
+                """UPDATE orders SET number = %s, email = %s, updated_at = %s, lines = %s
+                   WHERE id = %s""",
+                (entity.number, entity.email, entity.updated_at, _lines_json(entity), entity.id),
+            )
+            if cursor.rowcount == 0:
+                raise ValueError(f"Commande {entity.id} inconnue")
+            conn.execute(
+                """UPDATE erp_outbox SET status = %s, attempts = %s, last_error = %s,
+                       erp_order_number = %s
+                   WHERE order_id = %s""",
+                (
+                    entity.status,
+                    entity.attempts,
+                    entity.last_error,
+                    entity.erp_order_number,
+                    entity.id,
+                ),
+            )
+
     def get(self, entity_id: UUID) -> OrderEntity | None:
         rows = self._select("WHERE o.id = %s", entity_id)
         return rows[0] if rows else None
+
+    def get_all(self) -> list[OrderEntity]:
+        return self._select()
 
     def get_by_external_id(self, external_id: str) -> OrderEntity | None:
         rows = self._select("WHERE o.external_id = %s", external_id)
@@ -79,10 +94,20 @@ class PostgresOrderRepository:
     def list_unconfirmed(self) -> list[OrderEntity]:
         return self._select("WHERE x.status <> %s", SyncStatus.CONFIRMED_BY_ERP)
 
-    def _select(self, where: str, value: Any) -> list[OrderEntity]:
+    def _select(self, where: str = "", *params: Any) -> list[OrderEntity]:
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cursor:
-            cursor.execute(SELECT_ORDER + where, (value,))
+            cursor.execute(SELECT_ORDER + where, params)
             return [_to_entity(row) for row in cursor.fetchall()]
+
+
+def _lines_json(entity: OrderEntity) -> Jsonb:
+    """Lignes de commande -> JSONB (prix en texte : le JSON n'a pas de Decimal)."""
+    return Jsonb(
+        [
+            {"sku": line.sku, "quantity": line.quantity, "unit_price": str(line.unit_price)}
+            for line in entity.lines
+        ]
+    )
 
 
 def _to_entity(row: dict[str, Any]) -> OrderEntity:

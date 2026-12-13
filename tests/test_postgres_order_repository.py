@@ -47,9 +47,9 @@ def make_order(external_id: str = "1001") -> OrderEntity:
     )
 
 
-def test_saved_order_is_read_back(repository: PostgresOrderRepository) -> None:
+def test_added_order_is_read_back(repository: PostgresOrderRepository) -> None:
     order = make_order()
-    repository.save(order)
+    repository.add(order)
 
     found = repository.get_by_external_id("1001")
 
@@ -60,18 +60,30 @@ def test_saved_order_is_read_back(repository: PostgresOrderRepository) -> None:
     assert found.status is SyncStatus.PENDING
 
 
-def test_status_change_is_persisted(repository: PostgresOrderRepository) -> None:
+def test_update_persists_the_status_change(repository: PostgresOrderRepository) -> None:
     order = make_order()
-    repository.save(order)
+    repository.add(order)
     order.mark_failed("AS/400 injoignable")
 
-    repository.save(order)
+    repository.update(order)
 
     found = repository.get(order.id)
     assert found is not None
     assert found.status is SyncStatus.FAILED
     assert found.last_error == "AS/400 injoignable"
     assert found.attempts == 1
+
+
+def test_update_of_unknown_order_raises(repository: PostgresOrderRepository) -> None:
+    with pytest.raises(ValueError):
+        repository.update(make_order())
+
+
+def test_get_all_returns_every_order(repository: PostgresOrderRepository) -> None:
+    repository.add(make_order("1"))
+    repository.add(make_order("2"))
+
+    assert sorted(o.external_id for o in repository.get_all()) == ["1", "2"]
 
 
 def test_webhook_is_registered_only_once(repository: PostgresOrderRepository) -> None:
@@ -83,7 +95,7 @@ def test_list_unconfirmed_skips_confirmed_orders(repository: PostgresOrderReposi
     pending, confirmed = make_order("1"), make_order("2")
     confirmed.mark_sent_to_erp()
     confirmed.mark_confirmed("AS400-9")
-    repository.save(pending)
-    repository.save(confirmed)
+    repository.add(pending)
+    repository.add(confirmed)
 
     assert [o.external_id for o in repository.list_unconfirmed()] == ["1"]

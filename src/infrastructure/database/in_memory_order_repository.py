@@ -15,12 +15,22 @@ class InMemoryOrderRepository:
         self._orders: dict[UUID, OrderEntity] = {}
         self._webhooks: dict[str, str] = {}
 
-    def save(self, entity: OrderEntity) -> None:
+    def add(self, entity: OrderEntity) -> None:
+        if entity.id in self._orders:
+            raise ValueError(f"Commande {entity.id} déjà présente")
+        self._orders[entity.id] = deepcopy(entity)
+
+    def update(self, entity: OrderEntity) -> None:
+        if entity.id not in self._orders:
+            raise ValueError(f"Commande {entity.id} inconnue")
         self._orders[entity.id] = deepcopy(entity)
 
     def get(self, entity_id: UUID) -> OrderEntity | None:
         order = self._orders.get(entity_id)
         return deepcopy(order) if order else None
+
+    def get_all(self) -> list[OrderEntity]:
+        return [deepcopy(order) for order in self._orders.values()]
 
     def get_by_external_id(self, external_id: str) -> OrderEntity | None:
         for order in self._orders.values():
