@@ -1,1 +1,0 @@
-"""OrderMapper : OrderEntity <-> {"order": {...}, "lines": [...]}."""

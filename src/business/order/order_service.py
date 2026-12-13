@@ -1,1 +1,46 @@
-"""OrderService : create_order(lines), get_order(order_id). OrderNotFound."""
+from enum import StrEnum
+
+from base.base_service import BaseService
+from business.order.erp_order_gateway import ErpOrderGateway
+from business.order.order_entity import OrderEntity
+from business.order.order_repository import OrderRepository
+
+
+class ReceiveOutcome(StrEnum):
+    """Ce que le service a fait d'une commande reçue."""
+
+    DUPLICATE = "DUPLICATE"  # webhook déjà reçu : rien à faire
+    OUTDATED = "OUTDATED"  # version identique ou plus ancienne que celle connue : ignorée
+    SENT_TO_ERP = "SENT_TO_ERP"
+    FAILED = "FAILED"  # enregistrée, mais l'ERP a refusé : à rejouer
+
+
+class OrderService(BaseService):
+    """Cas d'usage : recevoir une commande, l'enregistrer, la transmettre à l'ERP."""
+
+    def __init__(self, repository: OrderRepository, erp_order_gateway: ErpOrderGateway) -> None:
+        self.repository = repository
+        self.erp_order_gateway = erp_order_gateway
+
+    def receive(self, order: OrderEntity, webhook_id: str, payload: str) -> ReceiveOutcome:
+        if not self.repository.register_webhook(webhook_id, payload):
+            return ReceiveOutcome.DUPLICATE
+
+        known = self.repository.get_by_external_id(order.external_id)
+        if known is not None:
+            if order.updated_at <= known.updated_at:
+                return ReceiveOutcome.OUTDATED
+            order.id = known.id  # même commande, version plus récente
+
+        # On enregistre AVANT d'appeler l'ERP : si l'ERP échoue, la commande n'est pas perdue.
+        self.repository.save(order)
+        try:
+            self.erp_order_gateway.send(order)
+        except Exception as error:  # toute erreur du connecteur : on garde la raison
+            order.mark_failed(str(error))
+            outcome = ReceiveOutcome.FAILED
+        else:
+            order.mark_sent_to_erp()
+            outcome = ReceiveOutcome.SENT_TO_ERP
+        self.repository.save(order)
+        return outcome

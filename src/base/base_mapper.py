@@ -1,13 +1,10 @@
-from abc import ABC, abstractmethod
-
-from base.base_entity import BaseEntity
+from typing import Protocol
 
 
-class BaseMapper[E: BaseEntity, R](ABC):
-    """Traduit une entité vers sa représentation de persistance R, et inversement."""
+class BaseMapper[S, T](Protocol):
+    """Traduit un format S en un format T (ex. JSON Shopify -> OrderEntity).
 
-    @abstractmethod
-    def to_record(self, entity: E) -> R: ...
+    Les mappers vivent dans l'infrastructure : chaque système externe a son format.
+    """
 
-    @abstractmethod
-    def to_entity(self, record: R) -> E: ...
+    def map(self, source: S) -> T: ...

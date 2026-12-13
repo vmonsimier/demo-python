@@ -1,120 +1,116 @@
-"""Cas d'usage et règles métier, avec le repository en mémoire."""
+"""Cas d'usage OrderService, avec le repository en mémoire et de faux ERP."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import uuid4
 
 import pytest
 
-from business.order.order_entity import (
-    InvalidOrder,
-    OrderAlreadySent,
-    OrderEntity,
-    OrderLine,
-    OrderStatus,
-)
-from business.order.order_service import OrderNotFound, OrderService
-from infrastructure.memory_order_repository import MemoryOrderRepository
+from business.order.order_entity import OrderEntity, OrderLine, SyncStatus
+from business.order.order_service import OrderService, ReceiveOutcome
+from infrastructure.database.in_memory_order_repository import InMemoryOrderRepository
 
 
-def line(product_id: str = "BOOK", quantity: int = 1, unit_price: str = "10.00") -> OrderLine:
-    return OrderLine(product_id=product_id, quantity=quantity, unit_price=Decimal(unit_price))
+class FakeErpGateway:
+    """Faux ERP : retient ce qu'on lui envoie."""
+
+    def __init__(self) -> None:
+        self.sent: list[OrderEntity] = []
+
+    def send(self, order: OrderEntity) -> None:
+        self.sent.append(order)
+
+
+class BrokenErpGateway:
+    """Faux ERP en panne."""
+
+    def send(self, order: OrderEntity) -> None:
+        raise ConnectionError("AS/400 injoignable")
+
+
+def make_order(day: int = 1) -> OrderEntity:
+    return OrderEntity(
+        external_id="1001",
+        number="#1001",
+        email="client@example.com",
+        updated_at=datetime(2026, 12, day, tzinfo=UTC),
+        lines=[OrderLine(sku="GIEN-01", quantity=2, unit_price=Decimal("42.00"))],
+    )
 
 
 @pytest.fixture
-def repository() -> MemoryOrderRepository:
-    return MemoryOrderRepository()
+def repository() -> InMemoryOrderRepository:
+    return InMemoryOrderRepository()
 
 
 @pytest.fixture
-def service(repository: MemoryOrderRepository) -> OrderService:
-    return OrderService(repository)
+def erp() -> FakeErpGateway:
+    return FakeErpGateway()
 
 
-# --- Cas d'usage ---
+@pytest.fixture
+def service(repository: InMemoryOrderRepository, erp: FakeErpGateway) -> OrderService:
+    return OrderService(repository, erp)
 
 
-def test_create_order_saves_the_order(
-    service: OrderService, repository: MemoryOrderRepository
+def test_new_order_is_saved_and_sent_to_erp(
+    service: OrderService, repository: InMemoryOrderRepository, erp: FakeErpGateway
 ) -> None:
-    order = service.create_order([line()])
+    outcome = service.receive(make_order(), "webhook-1", "{}")
 
-    saved = repository.get(order.id)
+    assert outcome is ReceiveOutcome.SENT_TO_ERP
+    assert len(erp.sent) == 1
+    saved = repository.get_by_external_id("1001")
     assert saved is not None
-    assert saved.id == order.id
+    assert saved.status is SyncStatus.SENT_TO_ERP
 
 
-def test_created_order_is_draft(service: OrderService) -> None:
-    assert service.create_order([line()]).status is OrderStatus.DRAFT
+def test_same_webhook_twice_is_ignored(service: OrderService, erp: FakeErpGateway) -> None:
+    service.receive(make_order(), "webhook-1", "{}")
+
+    outcome = service.receive(make_order(), "webhook-1", "{}")
+
+    assert outcome is ReceiveOutcome.DUPLICATE
+    assert len(erp.sent) == 1
 
 
-def test_create_order_without_lines_is_rejected(service: OrderService) -> None:
-    with pytest.raises(InvalidOrder):
-        service.create_order([])
+def test_older_version_never_replaces_a_newer_one(
+    service: OrderService, repository: InMemoryOrderRepository, erp: FakeErpGateway
+) -> None:
+    service.receive(make_order(day=5), "webhook-1", "{}")
+
+    outcome = service.receive(make_order(day=2), "webhook-2", "{}")  # arrivé en retard
+
+    assert outcome is ReceiveOutcome.OUTDATED
+    assert len(erp.sent) == 1
+    saved = repository.get_by_external_id("1001")
+    assert saved is not None
+    assert saved.updated_at.day == 5
 
 
-def test_get_order_returns_the_saved_order(service: OrderService) -> None:
-    order = service.create_order([line("BOOK", 2, "10.00")])
+def test_newer_version_updates_the_same_order(
+    service: OrderService, repository: InMemoryOrderRepository
+) -> None:
+    service.receive(make_order(day=1), "webhook-1", "{}")
+    first = repository.get_by_external_id("1001")
 
-    found = service.get_order(order.id)
+    outcome = service.receive(make_order(day=3), "webhook-2", "{}")
 
-    assert found.id == order.id
-    assert found.lines == order.lines
-
-
-def test_get_unknown_order_raises(service: OrderService) -> None:
-    with pytest.raises(OrderNotFound):
-        service.get_order(uuid4())
-
-
-# --- Règles portées par l'entité ---
+    assert outcome is ReceiveOutcome.SENT_TO_ERP
+    updated = repository.get_by_external_id("1001")
+    assert first is not None and updated is not None
+    assert updated.id == first.id  # pas de doublon de commande
+    assert updated.updated_at.day == 3
 
 
-@pytest.mark.parametrize("quantity", [0, -1])
-def test_quantity_must_be_strictly_positive(quantity: int) -> None:
-    with pytest.raises(InvalidOrder):
-        line(quantity=quantity)
+def test_erp_error_marks_the_order_failed_with_the_reason(
+    repository: InMemoryOrderRepository,
+) -> None:
+    service = OrderService(repository, BrokenErpGateway())
 
+    outcome = service.receive(make_order(), "webhook-1", "{}")
 
-def test_order_needs_at_least_one_line() -> None:
-    with pytest.raises(InvalidOrder):
-        OrderEntity(lines=[])
-
-
-def test_total_is_the_sum_of_lines() -> None:
-    order = OrderEntity(lines=[line("BOOK", 2, "10.00"), line("PEN", 3, "0.50")])
-
-    assert order.total == Decimal("21.50")
-
-
-def test_adding_a_line_to_a_draft_updates_the_total() -> None:
-    order = OrderEntity(lines=[line("BOOK", 1, "10.00")])
-
-    order.add_line(line("PEN", 2, "0.50"))
-
-    assert order.total == Decimal("11.00")
-
-
-def test_send_marks_the_order_as_sent() -> None:
-    order = OrderEntity(lines=[line()])
-
-    order.send()
-
-    assert order.status is OrderStatus.SENT
-
-
-def test_sent_order_cannot_receive_new_lines() -> None:
-    first = line("BOOK")
-    order = OrderEntity(lines=[first])
-    order.send()
-
-    with pytest.raises(OrderAlreadySent):
-        order.add_line(line("PEN"))
-    assert order.lines == [first]
-
-
-def test_sent_order_cannot_be_sent_again() -> None:
-    order = OrderEntity(lines=[line()])
-    order.send()
-
-    with pytest.raises(OrderAlreadySent):
-        order.send()
+    assert outcome is ReceiveOutcome.FAILED
+    saved = repository.get_by_external_id("1001")
+    assert saved is not None  # la commande n'est pas perdue
+    assert saved.status is SyncStatus.FAILED
+    assert saved.last_error == "AS/400 injoignable"
