@@ -89,3 +89,20 @@ def test_unreadable_order_is_rejected(client: TestClient) -> None:
     body = b'{"id": 1}'
 
     assert client.post(URL, content=body, headers=headers(body=body)).status_code == 422
+
+
+def test_line_without_sku_is_rejected_not_a_server_error(client: TestClient) -> None:
+    order = json.loads(BODY)
+    order["line_items"][0]["sku"] = None  # produit sans SKU chez Shopify
+    body = json.dumps(order).encode()
+
+    response = client.post(URL, content=body, headers=headers(body=body))
+
+    assert response.status_code == 422
+
+
+def test_app_refuses_to_start_without_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SHOPIFY_WEBHOOK_SECRET", raising=False)
+
+    with pytest.raises(RuntimeError, match="SHOPIFY_WEBHOOK_SECRET"):
+        create_app(OrderService(InMemoryOrderRepository(), FakeErpGateway()))

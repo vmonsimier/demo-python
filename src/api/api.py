@@ -1,12 +1,12 @@
 """Point d'assemblage : crée l'application et choisit les implémentations.
 
-C'est le SEUL fichier qui connaît à la fois le métier et l'infrastructure.
+C'est le SEUL fichier qui CHOISIT les implémentations (stockage, ERP) et lit la configuration.
 Lancement : uvicorn api.api:create_app --factory --app-dir src
 """
 
 import logging
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -22,7 +22,6 @@ from infrastructure.database.pool import create_pool, database_url
 from infrastructure.in_memory.in_memory_order_repository import InMemoryOrderRepository
 from infrastructure.talend.talend_order_gateway import TalendOrderGateway
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 
@@ -50,6 +49,12 @@ def build_order_repository(pool: ConnectionPool | None) -> OrderRepository:
 
 def create_app(order_service: OrderService | None = None) -> FastAPI:
     """Les tests passent leur propre service ; sinon on assemble selon l'environnement."""
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    secret = os.environ.get("SHOPIFY_WEBHOOK_SECRET")
+    if not secret:
+        # Mieux vaut refuser de démarrer que refuser ensuite chaque webhook en 401.
+        raise RuntimeError("SHOPIFY_WEBHOOK_SECRET manquant : impossible de vérifier les webhooks")
+
     pool: ConnectionPool | None = None
     if order_service is None:
         pool = build_pool()
@@ -61,7 +66,7 @@ def create_app(order_service: OrderService | None = None) -> FastAPI:
     )
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         """Le pool vit aussi longtemps que l'application : ouvert au démarrage, fermé à l'arrêt."""
         if pool is None:
             yield
@@ -74,5 +79,6 @@ def create_app(order_service: OrderService | None = None) -> FastAPI:
 
     app = FastAPI(title="Démo DDD : commandes e-commerce -> ERP", lifespan=lifespan)
     app.state.order_service = order_service
+    app.state.shopify_webhook_secret = secret
     app.include_router(shopify_webhook.router)
     return app

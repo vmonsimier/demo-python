@@ -1,10 +1,12 @@
-"""Webhook Shopify : vérifie la signature, traduit la commande, délègue au service."""
+"""Webhook Shopify : vérifie la signature, traduit la commande, délègue au service.
+
+C'est l'adaptateur d'entrée de Shopify : il est normal qu'il connaisse le mapper Shopify.
+"""
 
 import base64
 import hashlib
 import hmac
 import json
-import os
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -14,13 +16,18 @@ from business.order.order_service import OrderService
 from infrastructure.shopify.shopify_order_mapper import ShopifyOrderMapper
 
 router = APIRouter()
-mapper = ShopifyOrderMapper()
 
 
 def get_order_service(request: Request) -> OrderService:
     """Le service est créé une fois dans api.py et rangé dans app.state."""
     service: OrderService = request.app.state.order_service
     return service
+
+
+def get_webhook_secret(request: Request) -> str:
+    """Le secret est lu et vérifié une fois, au démarrage, dans api.py."""
+    secret: str = request.app.state.shopify_webhook_secret
+    return secret
 
 
 def is_valid_signature(body: bytes, signature: str, secret: str) -> bool:
@@ -34,14 +41,16 @@ def is_valid_signature(body: bytes, signature: str, secret: str) -> bool:
 async def receive_shopify_order(
     request: Request,
     service: Annotated[OrderService, Depends(get_order_service)],
+    secret: Annotated[str, Depends(get_webhook_secret)],
+    mapper: Annotated[ShopifyOrderMapper, Depends(ShopifyOrderMapper)],
     x_shopify_hmac_sha256: Annotated[str, Header()] = "",
 ) -> dict[str, str]:
     body = await request.body()  # corps BRUT : un JSON réécrit ne correspondrait plus au HMAC
-    secret = os.environ.get("SHOPIFY_WEBHOOK_SECRET", "")
-    if not secret or not is_valid_signature(body, x_shopify_hmac_sha256, secret):
+    if not is_valid_signature(body, x_shopify_hmac_sha256, secret):
         raise HTTPException(status_code=401, detail="Signature invalide")
 
-    # À replacer : dédoublonnage par X-Shopify-Webhook-Id (table webhook_inbox).
+    # Piste : dédoublonnage par X-Shopify-Webhook-Id (table webhook_inbox).
+    # Aujourd'hui, une seconde livraison est arrêtée par la règle de version (OUTDATED).
 
     try:
         order = mapper.map(json.loads(body))
