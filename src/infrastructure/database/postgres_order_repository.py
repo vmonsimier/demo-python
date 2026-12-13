@@ -14,7 +14,7 @@ SELECT_ORDER = """
 
 
 class PostgresOrderRepository:
-    """Stockage des commandes dans PostgreSQL (tables orders, erp_outbox, webhook_inbox)."""
+    """Stockage des commandes dans PostgreSQL (tables orders et erp_outbox)."""
 
     def __init__(self, pool: ConnectionPool) -> None:
         self.pool = pool
@@ -54,16 +54,6 @@ class PostgresOrderRepository:
     def get_by_external_id(self, external_id: str) -> OrderEntity | None:
         rows = self._select("WHERE o.external_id = %s", external_id)
         return rows[0] if rows else None
-
-    def register_webhook(self, webhook_id: str, payload: str) -> bool:
-        # La contrainte UNIQUE fait le travail, même avec plusieurs instances de l'API.
-        with self.pool.connection() as conn:
-            cursor = conn.execute(
-                """INSERT INTO webhook_inbox (webhook_id, payload) VALUES (%s, %s)
-                   ON CONFLICT (webhook_id) DO NOTHING""",
-                (webhook_id, payload),
-            )
-            return cursor.rowcount == 1
 
     def list_unconfirmed(self) -> list[OrderEntity]:
         return self._select("WHERE x.status <> %s", SyncStatus.CONFIRMED_BY_ERP)

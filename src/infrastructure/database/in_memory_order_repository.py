@@ -8,12 +8,11 @@ class InMemoryOrderRepository:
     """Stockage des commandes en mémoire : pour la démo et les tests.
 
     On stocke des copies, comme le ferait une vraie base : modifier un objet
-    après save() ne modifie pas ce qui est stocké.
+    après add() ou update() ne modifie pas ce qui est stocké.
     """
 
     def __init__(self) -> None:
         self._orders: dict[UUID, OrderEntity] = {}
-        self._webhooks: dict[str, str] = {}
 
     def add(self, entity: OrderEntity) -> None:
         if entity.id in self._orders:
@@ -37,12 +36,6 @@ class InMemoryOrderRepository:
             if order.external_id == external_id:
                 return deepcopy(order)
         return None
-
-    def register_webhook(self, webhook_id: str, payload: str) -> bool:
-        if webhook_id in self._webhooks:
-            return False
-        self._webhooks[webhook_id] = payload
-        return True
 
     def list_unconfirmed(self) -> list[OrderEntity]:
         return [

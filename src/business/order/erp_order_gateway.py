@@ -9,4 +9,4 @@ class ErpOrderGateway(BaseGateway, Protocol):
 
     def send(self, order: OrderEntity) -> None:
         """Transmet la commande. Lève une exception si l'envoi échoue."""
-        ...
+        raise NotImplementedError

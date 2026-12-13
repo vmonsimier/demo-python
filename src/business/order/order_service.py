@@ -10,7 +10,6 @@ from business.order.order_repository import OrderRepository
 class ReceiveOutcome(StrEnum):
     """Ce que le service a fait d'une commande reçue."""
 
-    DUPLICATE = "DUPLICATE"  # webhook déjà reçu : rien à faire
     OUTDATED = "OUTDATED"  # version identique ou plus ancienne que celle connue : ignorée
     SENT_TO_ERP = "SENT_TO_ERP"
     FAILED = "FAILED"  # enregistrée, mais l'ERP a refusé : à rejouer
@@ -23,10 +22,7 @@ class OrderService(BaseService):
         self.repository = repository
         self.erp_order_gateway = erp_order_gateway
 
-    def receive(self, order: OrderEntity, webhook_id: str, payload: str) -> ReceiveOutcome:
-        if not self.repository.register_webhook(webhook_id, payload):
-            return ReceiveOutcome.DUPLICATE
-
+    def receive(self, order: OrderEntity) -> ReceiveOutcome:
         # On enregistre AVANT d'appeler l'ERP : si l'ERP échoue, la commande n'est pas perdue.
         known = self.repository.get_by_external_id(order.external_id)
         if known is None:

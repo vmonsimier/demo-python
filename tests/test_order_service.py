@@ -52,7 +52,7 @@ def service(repository: InMemoryOrderRepository, erp: FakeErpGateway) -> OrderSe
 def test_new_order_is_saved_and_sent_to_erp(
     service: OrderService, repository: InMemoryOrderRepository, erp: FakeErpGateway
 ) -> None:
-    outcome = service.receive(make_order(), "webhook-1", "{}")
+    outcome = service.receive(make_order())
 
     assert outcome is ReceiveOutcome.SENT_TO_ERP
     assert len(erp.sent) == 1
@@ -61,21 +61,12 @@ def test_new_order_is_saved_and_sent_to_erp(
     assert saved.status is SyncStatus.SENT_TO_ERP
 
 
-def test_same_webhook_twice_is_ignored(service: OrderService, erp: FakeErpGateway) -> None:
-    service.receive(make_order(), "webhook-1", "{}")
-
-    outcome = service.receive(make_order(), "webhook-1", "{}")
-
-    assert outcome is ReceiveOutcome.DUPLICATE
-    assert len(erp.sent) == 1
-
-
 def test_older_version_never_replaces_a_newer_one(
     service: OrderService, repository: InMemoryOrderRepository, erp: FakeErpGateway
 ) -> None:
-    service.receive(make_order(day=5), "webhook-1", "{}")
+    service.receive(make_order(day=5))
 
-    outcome = service.receive(make_order(day=2), "webhook-2", "{}")  # arrivé en retard
+    outcome = service.receive(make_order(day=2))  # arrivé en retard
 
     assert outcome is ReceiveOutcome.OUTDATED
     assert len(erp.sent) == 1
@@ -87,10 +78,10 @@ def test_older_version_never_replaces_a_newer_one(
 def test_newer_version_updates_the_same_order(
     service: OrderService, repository: InMemoryOrderRepository
 ) -> None:
-    service.receive(make_order(day=1), "webhook-1", "{}")
+    service.receive(make_order(day=1))
     first = repository.get_by_external_id("1001")
 
-    outcome = service.receive(make_order(day=3), "webhook-2", "{}")
+    outcome = service.receive(make_order(day=3))
 
     assert outcome is ReceiveOutcome.SENT_TO_ERP
     updated = repository.get_by_external_id("1001")
@@ -104,7 +95,7 @@ def test_erp_error_marks_the_order_failed_with_the_reason(
 ) -> None:
     service = OrderService(repository, BrokenErpGateway())
 
-    outcome = service.receive(make_order(), "webhook-1", "{}")
+    outcome = service.receive(make_order())
 
     assert outcome is ReceiveOutcome.FAILED
     saved = repository.get_by_external_id("1001")

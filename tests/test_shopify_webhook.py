@@ -73,13 +73,15 @@ def test_body_modified_after_signing_is_rejected(client: TestClient) -> None:
     assert client.post(URL, content=tampered, headers=headers()).status_code == 401
 
 
-def test_duplicate_webhook_is_not_processed_twice(client: TestClient, erp: FakeErpGateway) -> None:
+def test_same_order_sent_twice_reaches_the_erp_once(
+    client: TestClient, erp: FakeErpGateway
+) -> None:
     client.post(URL, content=BODY, headers=headers())
 
     response = client.post(URL, content=BODY, headers=headers())
 
     assert response.status_code == 200  # 200 quand même : sinon Shopify renverrait encore
-    assert response.json() == {"status": "DUPLICATE"}
+    assert response.json() == {"status": "OUTDATED"}  # même updated_at : version déjà connue
     assert len(erp.sent) == 1
 
 

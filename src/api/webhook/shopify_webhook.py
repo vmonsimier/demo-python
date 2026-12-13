@@ -1,4 +1,4 @@
-"""Webhook Shopify : vérifie la signature, lit l'identifiant de livraison, délègue au service."""
+"""Webhook Shopify : vérifie la signature, traduit la commande, délègue au service."""
 
 import base64
 import hashlib
@@ -34,13 +34,14 @@ def is_valid_signature(body: bytes, signature: str, secret: str) -> bool:
 async def receive_shopify_order(
     request: Request,
     service: Annotated[OrderService, Depends(get_order_service)],
-    x_shopify_webhook_id: Annotated[str, Header()],
     x_shopify_hmac_sha256: Annotated[str, Header()] = "",
 ) -> dict[str, str]:
     body = await request.body()  # corps BRUT : un JSON réécrit ne correspondrait plus au HMAC
     secret = os.environ.get("SHOPIFY_WEBHOOK_SECRET", "")
     if not secret or not is_valid_signature(body, x_shopify_hmac_sha256, secret):
         raise HTTPException(status_code=401, detail="Signature invalide")
+
+    # À replacer : dédoublonnage par X-Shopify-Webhook-Id (table webhook_inbox).
 
     try:
         order = mapper.map(json.loads(body))
@@ -50,5 +51,5 @@ async def receive_shopify_order(
     # Démo : traitement immédiat (dans un thread, l'appel ERP peut être lent).
     # En production : on écrit seulement dans webhook_inbox, on répond 200 tout de suite,
     # et un worker (vraie file d'attente) appelle le service.
-    outcome = await run_in_threadpool(service.receive, order, x_shopify_webhook_id, body.decode())
+    outcome = await run_in_threadpool(service.receive, order)
     return {"status": outcome}

@@ -15,7 +15,7 @@ une partie des données sur Business Central demain) **sans toucher au métier**
                               │
                               ▼
                      business/order/order_service.py
-                     3. webhook déjà reçu ?               ──▶ DUPLICATE (ignoré)
+                     3. (à replacer) webhook déjà reçu ?  ──▶ dédoublonnage par X-Shopify-Webhook-Id
                      4. version plus ancienne ?           ──▶ OUTDATED  (ignorée)
                      5. OrderRepository.save()            (mémoire ou Postgres)
                      6. ErpOrderGateway.send()  ─────────────┬──▶ TalendOrderGateway ──▶ outbox ──▶ AS/400
@@ -74,7 +74,7 @@ uv run uvicorn api.api:create_app --factory --app-dir src           # terminal 1
 
 $env:SHOPIFY_WEBHOOK_SECRET = "demo-secret"                          # terminal 2
 uv run python scripts/send_fake_webhook.py                 # 200 SENT_TO_ERP
-uv run python scripts/send_fake_webhook.py --twice         # 2e envoi : DUPLICATE
+uv run python scripts/send_fake_webhook.py --twice         # 2e envoi : OUTDATED (même version)
 uv run python scripts/send_fake_webhook.py --bad-signature # 401
 
 $env:ERP_TARGET = "business_central"                                 # terminal 1, relancer

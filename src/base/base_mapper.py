@@ -7,4 +7,5 @@ class BaseMapper[S, T](Protocol):
     Les mappers vivent dans l'infrastructure : chaque système externe a son format.
     """
 
-    def map(self, source: S) -> T: ...
+    def map(self, source: S) -> T:
+        raise NotImplementedError

@@ -82,11 +82,6 @@ def test_get_all_returns_every_order(repository: PostgresOrderRepository) -> Non
     assert sorted(o.external_id for o in repository.get_all()) == ["1", "2"]
 
 
-def test_webhook_is_registered_only_once(repository: PostgresOrderRepository) -> None:
-    assert repository.register_webhook("webhook-1", "{}") is True
-    assert repository.register_webhook("webhook-1", "{}") is False
-
-
 def test_list_unconfirmed_skips_confirmed_orders(repository: PostgresOrderRepository) -> None:
     pending, confirmed = make_order("1"), make_order("2")
     confirmed.status = SyncStatus.CONFIRMED_BY_ERP
