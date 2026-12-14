@@ -3,7 +3,7 @@ from copy import deepcopy
 from uuid import UUID
 
 from business.webhook.webhook_entity import WebhookEntity
-from type.exceptions import WebhookAlreadyExists, WebhookNotFound
+from shared.exceptions import WebhookAlreadyExists, WebhookNotFound
 
 
 class InMemoryWebhookRepository:

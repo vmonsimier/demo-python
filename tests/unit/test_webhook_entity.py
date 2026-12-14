@@ -3,7 +3,7 @@
 import pytest
 
 from business.webhook.webhook_entity import WebhookEntity, WebhookStatus
-from type.exceptions import InvalidTransition
+from shared.exceptions import InvalidTransition
 
 
 def make_webhook() -> WebhookEntity:

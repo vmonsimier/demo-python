@@ -1,7 +1,7 @@
 from base.base_service import BaseService
 from business.webhook.webhook_entity import WebhookEntity, WebhookStatus
 from business.webhook.webhook_repository import WebhookRepository
-from type.exceptions import WebhookAlreadyExists
+from shared.exceptions import WebhookAlreadyExists
 
 
 class WebhookService(BaseService):

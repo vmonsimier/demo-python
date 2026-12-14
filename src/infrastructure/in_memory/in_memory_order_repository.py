@@ -3,7 +3,7 @@ from copy import deepcopy
 from uuid import UUID
 
 from business.order.order_entity import OrderEntity, SyncStatus
-from type.exceptions import OrderAlreadyExists, OrderNotFound
+from shared.exceptions import OrderAlreadyExists, OrderNotFound
 
 
 class InMemoryOrderRepository:

@@ -5,7 +5,7 @@ from base.base_service import BaseService
 from business.order.erp_order_gateway import ErpOrderGateway
 from business.order.order_entity import OrderEntity, SyncStatus
 from business.order.order_repository import OrderRepository
-from type.exceptions import OrderAlreadyExists
+from shared.exceptions import OrderAlreadyExists
 
 
 class ReceiveOutcome(StrEnum):

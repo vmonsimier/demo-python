@@ -16,7 +16,7 @@ from business.order.order_repository import OrderRepository
 from infrastructure.database.order.postgres_order_repository import PostgresOrderRepository
 from infrastructure.database.pool import create_pool, database_url
 from infrastructure.in_memory.in_memory_order_repository import InMemoryOrderRepository
-from type.exceptions import OrderAlreadyExists, OrderNotFound
+from shared.exceptions import OrderAlreadyExists, OrderNotFound
 
 SCHEMA = Path(__file__).resolve().parents[2] / "src" / "infrastructure" / "database" / "schema.sql"
 

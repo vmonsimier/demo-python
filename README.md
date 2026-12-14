@@ -44,8 +44,9 @@ Le choix des implémentations se fait **uniquement** dans `api/api.py` :
 ## Arborescence
 
 ```
-src/api/             entrée : app FastAPI (assemblage), webhook
+src/api/             entrée : app FastAPI (assemblage, Services), webhook
 src/base/            contrats communs (entité, repository, gateway, mapper, service)
+src/shared/          exceptions métier, levées par les entités et les repositories
 src/business/        le métier : entités, interfaces (Protocol), services
 src/infrastructure/  implémentations : database (Postgres + schema.sql), in_memory, shopify,
                      talend, business_central

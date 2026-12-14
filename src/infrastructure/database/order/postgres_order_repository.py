@@ -7,7 +7,7 @@ from psycopg_pool import ConnectionPool
 
 from business.order.order_entity import OrderEntity, SyncStatus
 from infrastructure.database.order.order_mapper import OrderRowMapper
-from type.exceptions import OrderAlreadyExists, OrderNotFound
+from shared.exceptions import OrderAlreadyExists, OrderNotFound
 
 # Une commande = une ligne dans orders + une ligne dans erp_outbox (schema.sql).
 SELECT_ORDERS = """
