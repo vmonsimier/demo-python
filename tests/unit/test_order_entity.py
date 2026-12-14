@@ -4,7 +4,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from business.order.order_entity import InvalidTransition, OrderEntity, OrderLine, SyncStatus
+from business.exceptions import InvalidTransition
+from business.order.order_entity import OrderEntity, OrderLine, SyncStatus
 
 
 def make_order(status: SyncStatus = SyncStatus.PENDING) -> OrderEntity:

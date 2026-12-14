@@ -2,9 +2,13 @@
 
 -- Chaque webhook reçu, tel quel : sert au dédoublonnage et permet de rejouer.
 CREATE TABLE IF NOT EXISTS webhook_inbox (
-    webhook_id  TEXT PRIMARY KEY,                 -- X-Shopify-Webhook-Id, donc UNIQUE
+    id          UUID PRIMARY KEY,
+    external_id TEXT NOT NULL UNIQUE,             -- X-Shopify-Webhook-Id : une ligne par livraison
     payload     TEXT NOT NULL,                    -- corps brut, non modifié
-    received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    received_at TIMESTAMPTZ NOT NULL,
+    status      TEXT NOT NULL
+                CHECK (status IN ('RECEIVED', 'PROCESSED', 'REJECTED')),
+    error       TEXT                              -- raison du rejet
 );
 
 -- Les commandes, dans NOTRE format.

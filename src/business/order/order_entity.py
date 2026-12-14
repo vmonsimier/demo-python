@@ -3,6 +3,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from base.base_entity import BaseEntity
+from business.exceptions import InvalidTransition
 
 
 class SyncStatus(StrEnum):
@@ -21,10 +22,6 @@ ALLOWED_TRANSITIONS: dict[SyncStatus, set[SyncStatus]] = {
     SyncStatus.FAILED: {SyncStatus.PENDING},
     SyncStatus.CONFIRMED_BY_ERP: set(),
 }
-
-
-class InvalidTransition(Exception):
-    """Changement de statut interdit."""
 
 
 @dataclass(frozen=True)

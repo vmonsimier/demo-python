@@ -16,10 +16,14 @@ from api.webhook import shopify_webhook
 from business.order.erp_order_gateway import ErpOrderGateway
 from business.order.order_repository import OrderRepository
 from business.order.order_service import OrderService
+from business.webhook.webhook_repository import WebhookRepository
+from business.webhook.webhook_service import WebhookService
 from infrastructure.business_central.bc_order_gateway import BusinessCentralOrderGateway
 from infrastructure.database.order.postgres_order_repository import PostgresOrderRepository
 from infrastructure.database.pool import create_pool, database_url
+from infrastructure.database.webhook.postgres_webhook_repository import PostgresWebhookRepository
 from infrastructure.in_memory.in_memory_order_repository import InMemoryOrderRepository
+from infrastructure.in_memory.in_memory_webhook_repository import InMemoryWebhookRepository
 from infrastructure.talend.talend_order_gateway import TalendOrderGateway
 
 logger = logging.getLogger(__name__)
@@ -47,8 +51,17 @@ def build_order_repository(pool: ConnectionPool | None) -> OrderRepository:
     return PostgresOrderRepository(pool)
 
 
-def create_app(order_service: OrderService | None = None) -> FastAPI:
-    """Les tests passent leur propre service ; sinon on assemble selon l'environnement."""
+def build_webhook_repository(pool: ConnectionPool | None) -> WebhookRepository:
+    if pool is None:
+        return InMemoryWebhookRepository()
+    return PostgresWebhookRepository(pool)
+
+
+def create_app(
+    order_service: OrderService | None = None,
+    webhook_service: WebhookService | None = None,
+) -> FastAPI:
+    """Les tests passent leurs propres services ; sinon on assemble selon l'environnement."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     secret = os.environ.get("SHOPIFY_WEBHOOK_SECRET")
     if not secret:
@@ -59,9 +72,13 @@ def create_app(order_service: OrderService | None = None) -> FastAPI:
     if order_service is None:
         pool = build_pool()
         order_service = OrderService(build_order_repository(pool), build_erp_order_gateway())
+    if webhook_service is None:
+        # Même stockage que les commandes : Postgres si order_service a ouvert un pool.
+        webhook_service = WebhookService(build_webhook_repository(pool))
     logger.info(
-        "Stockage : %s | ERP : %s",
+        "Stockage : %s | Webhooks : %s | ERP : %s",
         type(order_service.repository).__name__,
+        type(webhook_service.repository).__name__,
         type(order_service.erp_order_gateway).__name__,
     )
 
@@ -79,6 +96,7 @@ def create_app(order_service: OrderService | None = None) -> FastAPI:
 
     app = FastAPI(title="Démo DDD : commandes e-commerce -> ERP", lifespan=lifespan)
     app.state.order_service = order_service
+    app.state.webhook_service = webhook_service
     app.state.shopify_webhook_secret = secret
     app.include_router(shopify_webhook.router)
     return app

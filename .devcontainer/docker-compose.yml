@@ -1,0 +1,19 @@
+# Ajouté par-dessus ../docker-compose.yml (qui fournit db).
+# Avec plusieurs fichiers compose, les chemins relatifs partent du PREMIER fichier,
+# donc "." désigne la racine du dépôt.
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/python:3.12-bookworm
+    command: sleep infinity
+    volumes:
+      - .:/workspaces/demo-ddd-fastapi:cached
+    environment:
+      # Le .venv du dépôt est celui de Windows (Scripts\python.exe) : inutilisable sous Linux.
+      # uv crée l'environnement du conteneur ailleurs, sans toucher à celui de Windows.
+      UV_PROJECT_ENVIRONMENT: /home/vscode/.venv
+      UV_LINK_MODE: copy
+      DATABASE_URL: postgresql://demo:demo@db:5432/orders
+      SHOPIFY_WEBHOOK_SECRET: demo-secret
+      ERP_TARGET: talend
+    depends_on:
+      - db
