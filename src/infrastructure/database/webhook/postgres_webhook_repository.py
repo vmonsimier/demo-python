@@ -5,9 +5,9 @@ from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from business.exceptions import WebhookAlreadyExists, WebhookNotFound
 from business.webhook.webhook_entity import WebhookEntity
 from infrastructure.database.webhook.webhook_mapper import WebhookRowMapper
+from type.exceptions import WebhookAlreadyExists, WebhookNotFound
 
 SELECT_WEBHOOKS = """
     SELECT id, external_id, payload, received_at, status, error

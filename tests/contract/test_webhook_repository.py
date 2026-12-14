@@ -11,12 +11,12 @@ from pathlib import Path
 import pytest
 from psycopg_pool import PoolTimeout
 
-from business.exceptions import WebhookAlreadyExists, WebhookNotFound
 from business.webhook.webhook_entity import WebhookEntity, WebhookStatus
 from business.webhook.webhook_repository import WebhookRepository
 from infrastructure.database.pool import create_pool, database_url
 from infrastructure.database.webhook.postgres_webhook_repository import PostgresWebhookRepository
 from infrastructure.in_memory.in_memory_webhook_repository import InMemoryWebhookRepository
+from type.exceptions import WebhookAlreadyExists, WebhookNotFound
 
 SCHEMA = Path(__file__).resolve().parents[2] / "src" / "infrastructure" / "database" / "schema.sql"
 

@@ -2,10 +2,10 @@ from dataclasses import replace
 from enum import StrEnum
 
 from base.base_service import BaseService
-from business.exceptions import OrderAlreadyExists
 from business.order.erp_order_gateway import ErpOrderGateway
 from business.order.order_entity import OrderEntity, SyncStatus
 from business.order.order_repository import OrderRepository
+from type.exceptions import OrderAlreadyExists
 
 
 class ReceiveOutcome(StrEnum):

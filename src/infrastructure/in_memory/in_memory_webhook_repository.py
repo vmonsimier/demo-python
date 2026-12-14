@@ -2,8 +2,8 @@ from collections.abc import Iterable
 from copy import deepcopy
 from uuid import UUID
 
-from business.exceptions import WebhookAlreadyExists, WebhookNotFound
 from business.webhook.webhook_entity import WebhookEntity
+from type.exceptions import WebhookAlreadyExists, WebhookNotFound
 
 
 class InMemoryWebhookRepository:

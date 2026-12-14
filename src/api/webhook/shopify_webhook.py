@@ -12,6 +12,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
+from api.services import Services
 from business.order.order_service import OrderService
 from business.webhook.webhook_service import WebhookService
 from infrastructure.shopify.shopify_order_mapper import ShopifyOrderMapper
@@ -19,15 +20,18 @@ from infrastructure.shopify.shopify_order_mapper import ShopifyOrderMapper
 router = APIRouter()
 
 
-def get_order_service(request: Request) -> OrderService:
+def get_services(request: Request) -> Services:
     """Les services sont créés une fois dans api.py et rangés dans app.state."""
-    service: OrderService = request.app.state.order_service
-    return service
+    services: Services = request.app.state.services
+    return services
 
 
-def get_webhook_service(request: Request) -> WebhookService:
-    service: WebhookService = request.app.state.webhook_service
-    return service
+def get_order_service(services: Annotated[Services, Depends(get_services)]) -> OrderService:
+    return services.order
+
+
+def get_webhook_service(services: Annotated[Services, Depends(get_services)]) -> WebhookService:
+    return services.webhook
 
 
 def get_webhook_secret(request: Request) -> str:

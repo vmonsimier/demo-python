@@ -5,9 +5,9 @@ from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from business.exceptions import OrderAlreadyExists, OrderNotFound
 from business.order.order_entity import OrderEntity, SyncStatus
 from infrastructure.database.order.order_mapper import OrderRowMapper
+from type.exceptions import OrderAlreadyExists, OrderNotFound
 
 # Une commande = une ligne dans orders + une ligne dans erp_outbox (schema.sql).
 SELECT_ORDERS = """

@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.api import create_app
+from api.services import Services
 from business.order.order_entity import OrderEntity
 from business.order.order_service import OrderService
 from business.webhook.webhook_entity import WebhookStatus
@@ -57,7 +58,11 @@ def client(
     monkeypatch: pytest.MonkeyPatch, erp: FakeErpGateway, webhooks: InMemoryWebhookRepository
 ) -> TestClient:
     monkeypatch.setenv("SHOPIFY_WEBHOOK_SECRET", SECRET)
-    app = create_app(OrderService(InMemoryOrderRepository(), erp), WebhookService(webhooks))
+    app = create_app(
+        Services(
+            order=OrderService(InMemoryOrderRepository(), erp), webhook=WebhookService(webhooks)
+        )
+    )
     return TestClient(app)
 
 
@@ -139,7 +144,9 @@ def test_webhook_that_crashed_is_processed_when_shopify_retries(
 ) -> None:
     monkeypatch.setenv("SHOPIFY_WEBHOOK_SECRET", SECRET)
     webhook_service = WebhookService(InMemoryWebhookRepository())
-    app = create_app(OrderService(CrashingRepository(), erp), webhook_service)
+    app = create_app(
+        Services(order=OrderService(CrashingRepository(), erp), webhook=webhook_service)
+    )
     client = TestClient(app, raise_server_exceptions=False)
 
     assert client.post(URL, content=BODY, headers=headers("webhook-1")).status_code == 500
@@ -190,4 +197,4 @@ def test_app_refuses_to_start_without_secret(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.delenv("SHOPIFY_WEBHOOK_SECRET", raising=False)
 
     with pytest.raises(RuntimeError, match="SHOPIFY_WEBHOOK_SECRET"):
-        create_app(OrderService(InMemoryOrderRepository(), FakeErpGateway()))
+        create_app()

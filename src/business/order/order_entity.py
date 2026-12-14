@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from base.base_entity import BaseEntity
-from business.exceptions import InvalidTransition
+from type.exceptions import InvalidTransition
 
 
 class SyncStatus(StrEnum):

@@ -2,8 +2,8 @@
 
 import pytest
 
-from business.exceptions import InvalidTransition
 from business.webhook.webhook_entity import WebhookEntity, WebhookStatus
+from type.exceptions import InvalidTransition
 
 
 def make_webhook() -> WebhookEntity:

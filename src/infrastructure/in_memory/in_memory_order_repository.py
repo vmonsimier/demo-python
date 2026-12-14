@@ -2,8 +2,8 @@ from collections.abc import Iterable
 from copy import deepcopy
 from uuid import UUID
 
-from business.exceptions import OrderAlreadyExists, OrderNotFound
 from business.order.order_entity import OrderEntity, SyncStatus
+from type.exceptions import OrderAlreadyExists, OrderNotFound
 
 
 class InMemoryOrderRepository:

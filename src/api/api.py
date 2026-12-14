@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from psycopg_pool import ConnectionPool
 
+from api.services import Services
 from api.webhook import shopify_webhook
 from business.order.erp_order_gateway import ErpOrderGateway
 from business.order.order_repository import OrderRepository
@@ -57,10 +58,28 @@ def build_webhook_repository(pool: ConnectionPool | None) -> WebhookRepository:
     return PostgresWebhookRepository(pool)
 
 
-def create_app(
-    order_service: OrderService | None = None,
-    webhook_service: WebhookService | None = None,
-) -> FastAPI:
+def build_services(pool: ConnectionPool | None) -> Services:
+    """Tous les services, sur le même stockage : Postgres si pool, sinon mémoire."""
+    return Services(
+        order=OrderService(build_order_repository(pool), build_erp_order_gateway()),
+        webhook=WebhookService(build_webhook_repository(pool)),
+    )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """Ce qui précède le yield s'exécute au démarrage, ce qui le suit à l'arrêt."""
+    pool: ConnectionPool | None = app.state.pool  # rangé par create_app
+    if pool is not None:
+        pool.open(wait=True)  # base injoignable : l'application refuse de démarrer
+    try:
+        yield  # l'application tourne et sert les requêtes
+    finally:
+        if pool is not None:
+            pool.close()  # même après une erreur
+
+
+def create_app(services: Services | None = None) -> FastAPI:
     """Les tests passent leurs propres services ; sinon on assemble selon l'environnement."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     secret = os.environ.get("SHOPIFY_WEBHOOK_SECRET")
@@ -68,35 +87,22 @@ def create_app(
         # Mieux vaut refuser de démarrer que refuser ensuite chaque webhook en 401.
         raise RuntimeError("SHOPIFY_WEBHOOK_SECRET manquant : impossible de vérifier les webhooks")
 
+    # Services fournis (tests) : rien à construire, pas de pool.
+    # Sinon : un seul pool, partagé par tous les services.
     pool: ConnectionPool | None = None
-    if order_service is None:
+    if services is None:
         pool = build_pool()
-        order_service = OrderService(build_order_repository(pool), build_erp_order_gateway())
-    if webhook_service is None:
-        # Même stockage que les commandes : Postgres si order_service a ouvert un pool.
-        webhook_service = WebhookService(build_webhook_repository(pool))
+        services = build_services(pool)
     logger.info(
         "Stockage : %s | Webhooks : %s | ERP : %s",
-        type(order_service.repository).__name__,
-        type(webhook_service.repository).__name__,
-        type(order_service.erp_order_gateway).__name__,
+        type(services.order.repository).__name__,
+        type(services.webhook.repository).__name__,
+        type(services.order.erp_order_gateway).__name__,
     )
 
-    @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-        """Le pool vit aussi longtemps que l'application : ouvert au démarrage, fermé à l'arrêt."""
-        if pool is None:
-            yield
-            return
-        pool.open(wait=True)
-        try:
-            yield
-        finally:
-            pool.close()
-
     app = FastAPI(title="Démo DDD : commandes e-commerce -> ERP", lifespan=lifespan)
-    app.state.order_service = order_service
-    app.state.webhook_service = webhook_service
+    app.state.pool = pool  # None si les services ont été fournis : lifespan n'ouvre rien
+    app.state.services = services
     app.state.shopify_webhook_secret = secret
     app.include_router(shopify_webhook.router)
     return app
