@@ -36,7 +36,7 @@ class OrderService(BaseService):
                 if known is None:
                     raise
         if known is not None:
-            if order.updated_at < known.updated_at: # Attention format datetime/changements d'heures
+            if order.updated_at < known.updated_at: # Attention changements d'heures
                 return ReceiveOutcome.OUTDATED
             if order.updated_at == known.updated_at:
                 if known.status is not SyncStatus.PENDING:
