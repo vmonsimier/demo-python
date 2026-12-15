@@ -11,7 +11,7 @@ from shared.exceptions import OrderAlreadyExists
 class ReceiveOutcome(StrEnum):
     """Ce que le service a fait d'une commande reçue."""
 
-    OUTDATED = "OUTDATED"  # version identique ou plus ancienne que celle connue : ignorée
+    OUTDATED = "OUTDATED"  # version plus ancienne, ou identique et déjà transmise : ignorée
     SENT_TO_ERP = "SENT_TO_ERP"
     FAILED = "FAILED"  # enregistrée, mais l'ERP a refusé : à rejouer
 
@@ -36,12 +36,20 @@ class OrderService(BaseService):
                 if known is None:
                     raise
         if known is not None:
-            if order.updated_at <= known.updated_at:
+            if order.updated_at < known.updated_at: # Attention format datetime/changements d'heures
                 return ReceiveOutcome.OUTDATED
-            # Même commande, version plus récente : nouvel objet avec l'identifiant connu
-            # (on ne modifie pas l'id d'un objet existant, son hash en dépend).
-            order = replace(order, id=known.id)
-            self.repository.update(order)
+            if order.updated_at == known.updated_at:
+                if known.status is not SyncStatus.PENDING:
+                    return ReceiveOutcome.OUTDATED  # même version, déjà transmise (ou en échec)
+                # Même version, jamais transmise : le traitement précédent a été interrompu
+                # (plantage) ou est encore en cours (livraison simultanée). On renvoie :
+                # envoi « au moins une fois », c'est à l'ERP d'ignorer une référence déjà reçue.
+                order = known
+            else:
+                # Même commande, version plus récente : nouvel objet avec l'identifiant connu
+                # (on ne modifie pas l'id d'un objet existant, son hash en dépend).
+                order = replace(order, id=known.id)
+                self.repository.update(order)
 
         try:
             self.erp_order_gateway.send(order)

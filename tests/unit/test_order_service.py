@@ -120,12 +120,37 @@ class LateRepository(InMemoryOrderRepository):
         return super().get_by_external_id(external_id)
 
 
-def test_simultaneous_delivery_is_outdated_not_an_error(erp: FakeErpGateway) -> None:
+def test_simultaneous_delivery_sends_the_pending_order(erp: FakeErpGateway) -> None:
     repository = LateRepository(concurrent=make_order(day=1))
     service = OrderService(repository, erp)
 
     outcome = service.receive(make_order(day=1))
 
-    assert outcome is ReceiveOutcome.OUTDATED  # même version : l'autre requête s'en occupe
-    assert erp.sent == []
-    assert len(repository.get_all()) == 1
+    # Même version, encore PENDING : on ne sait pas si l'autre requête ira au bout, on envoie.
+    # Envoi « au moins une fois » : c'est à l'ERP d'ignorer une référence déjà reçue.
+    assert outcome is ReceiveOutcome.SENT_TO_ERP
+    assert len(erp.sent) == 1
+    assert len(repository.get_all()) == 1  # toujours une seule commande chez nous
+
+
+def test_same_version_already_sent_is_outdated(service: OrderService, erp: FakeErpGateway) -> None:
+    service.receive(make_order(day=1))
+
+    outcome = service.receive(make_order(day=1))
+
+    assert outcome is ReceiveOutcome.OUTDATED
+    assert len(erp.sent) == 1
+
+
+def test_pending_order_left_by_a_crash_is_sent_on_redelivery(
+    repository: InMemoryOrderRepository, erp: FakeErpGateway
+) -> None:
+    repository.add(make_order(day=1))  # enregistrée, puis plantage avant l'appel à l'ERP
+    service = OrderService(repository, erp)
+
+    outcome = service.receive(make_order(day=1))  # Shopify renvoie le même webhook
+
+    assert outcome is ReceiveOutcome.SENT_TO_ERP
+    assert [order.external_id for order in erp.sent] == ["1001"]
+    saved = repository.get_by_external_id("1001")
+    assert saved is not None and saved.status is SyncStatus.SENT_TO_ERP

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from api.api import create_app
 from api.services import Services
-from business.order.order_entity import OrderEntity
+from business.order.order_entity import OrderEntity, SyncStatus
 from business.order.order_service import OrderService
 from business.webhook.webhook_entity import WebhookStatus
 from business.webhook.webhook_service import WebhookService
@@ -155,6 +155,39 @@ def test_webhook_that_crashed_is_processed_when_shopify_retries(
 
     assert response.json() == {"status": "SENT_TO_ERP"}  # pas pris pour un doublon
     assert len(erp.sent) == 1
+
+
+class CrashAfterSaveRepository(InMemoryOrderRepository):
+    """La commande est enregistrée, puis la base tombe avant la mise à jour de son statut."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.crashed = False
+
+    def update(self, entity: OrderEntity) -> None:
+        if not self.crashed:
+            self.crashed = True
+            raise ConnectionError("base injoignable")
+        super().update(entity)
+
+
+def test_order_left_pending_by_a_crash_is_sent_when_shopify_retries(
+    monkeypatch: pytest.MonkeyPatch, erp: FakeErpGateway
+) -> None:
+    monkeypatch.setenv("SHOPIFY_WEBHOOK_SECRET", SECRET)
+    repository = CrashAfterSaveRepository()
+    webhook_service = WebhookService(InMemoryWebhookRepository())
+    app = create_app(Services(order=OrderService(repository, erp), webhook=webhook_service))
+    client = TestClient(app, raise_server_exceptions=False)
+
+    assert client.post(URL, content=BODY, headers=headers("webhook-1")).status_code == 500
+
+    response = client.post(URL, content=BODY, headers=headers("webhook-1"))  # Shopify réessaie
+
+    assert response.json() == {"status": "SENT_TO_ERP"}  # la commande restée PENDING repart
+    assert len(erp.sent) == 2  # « au moins une fois » : c'est à l'ERP d'ignorer le doublon
+    saved = repository.get_by_external_id("1001")
+    assert saved is not None and saved.status is SyncStatus.SENT_TO_ERP
 
 
 def test_unreadable_order_is_kept_as_rejected(

@@ -7,13 +7,24 @@ services:
     command: sleep infinity
     volumes:
       - .:/workspaces/demo-ddd-fastapi:cached
+      # Configuration et connexion de Claude Code : survivent à un rebuild du conteneur.
+      - claude-config:/home/vscode/.claude
+    # Variables de la démo (SHOPIFY_WEBHOOK_SECRET, ERP_TARGET...) lues dans le .env de la racine.
+    # required: false : le conteneur démarre même sans .env (copier .env.example).
+    env_file:
+      - path: .env
+        required: false
+    # Les valeurs ci-dessous l'emportent sur celles du .env.
     environment:
+      CLAUDE_CONFIG_DIR: /home/vscode/.claude
       # Le .venv du dépôt est celui de Windows (Scripts\python.exe) : inutilisable sous Linux.
       # uv crée l'environnement du conteneur ailleurs, sans toucher à celui de Windows.
       UV_PROJECT_ENVIRONMENT: /home/vscode/.venv
       UV_LINK_MODE: copy
+      # Le .env vise localhost:5433 (depuis Windows) ; dans le conteneur, la base est « db ».
       DATABASE_URL: postgresql://demo:demo@db:5432/orders
-      SHOPIFY_WEBHOOK_SECRET: demo-secret
-      ERP_TARGET: talend
     depends_on:
       - db
+
+volumes:
+  claude-config:

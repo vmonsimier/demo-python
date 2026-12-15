@@ -22,7 +22,8 @@ une partie des données sur Business Central demain) **sans toucher au métier**
                               │
                               ▼
                      business/order/order_service.py
-                     4. version plus ancienne ?           ──▶ OUTDATED  (ignorée)
+                     4. version plus ancienne, ou même    ──▶ OUTDATED  (ignorée)
+                        version déjà transmise ?
                      5. OrderRepository.add/update()      (mémoire ou Postgres)
                      6. ErpOrderGateway.send()  ─────────────┬──▶ TalendOrderGateway ──▶ outbox ──▶ AS/400
                               │                              └──▶ BusinessCentralOrderGateway ──▶ API BC
@@ -92,13 +93,24 @@ $env:ERP_TARGET = "business_central"                                 # terminal 
 uv run uvicorn api.api:create_app --factory --app-dir src
 ```
 
+Avant une démo sur Postgres (les tests laissent des données dans les tables) :
+
+```bash
+psql "$DATABASE_URL" -c "TRUNCATE webhook_inbox, erp_outbox, orders;"
+```
+
 ## Limites
 
 - Le webhook traite la commande **pendant** la requête. Si l'ERP est lent, Shopify attend
   (il abandonne au bout de 5 s et renvoie le webhook).
 - La date `updated_at` vient de Shopify : deux versions avec la même date sont considérées identiques.
-- Deux livraisons **simultanées** du même webhook passent toutes deux le dédoublonnage (le webhook
-  est encore `RECEIVED`) : la seconde est arrêtée par la règle de version (`OUTDATED`).
+- Envoi **« au moins une fois »** : une commande encore `PENDING` dans la même version est renvoyée
+  à l'ERP. C'est ce qui rattrape un plantage entre l'enregistrement et l'appel à l'ERP, mais deux
+  livraisons simultanées du même webhook, ou un renvoi de Shopify pendant un appel ERP lent
+  (plus de 5 s), peuvent l'envoyer deux fois : l'ERP doit ignorer une référence déjà reçue
+  (prochaine étape 6).
+- Aucune commande ne passe à `CONFIRMED_BY_ERP` : le flux retour (lecture des confirmations
+  Talend) reste à écrire. En attendant, le calcul du stock retire toutes les commandes reçues.
 - Les webhooks `REJECTED` sont gardés avec leur raison, mais personne ne les rejoue : la reprise
   reste à écrire (la transition `REJECTED -> RECEIVED` est déjà prévue dans l'entité).
 - `webhook_inbox` n'est jamais purgée.

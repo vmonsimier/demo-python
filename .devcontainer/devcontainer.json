@@ -5,7 +5,17 @@
   "runServices": ["app", "db"],
   "workspaceFolder": "/workspaces/demo-ddd-fastapi",
   "shutdownAction": "stopCompose",
-  "postCreateCommand": "pipx install uv && uv sync",
+  "features": {
+    // Claude Code a besoin de Node ; la feature Anthropic installe la CLI `claude`.
+    "ghcr.io/devcontainers/features/node:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1": {}
+  },
+  // safe.directory : le dépôt est monté depuis Windows, son propriétaire n'est pas
+  // l'utilisateur vscode, et git refuse alors de travailler (« dubious ownership »).
+  // push.autoSetupRemote : un `git push` sur une nouvelle branche crée et suit origin/<branche>.
+  "postCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder} && git config --global push.autoSetupRemote true && git fetch origin --prune && pipx install uv && uv sync",
+  // Le volume claude-config est créé par root : on le rend à vscode pour garder la connexion.
+  "postStartCommand": "sudo chown -R vscode:vscode /home/vscode/.claude",
   "forwardPorts": [8000],
   "portsAttributes": {
     "8000": { "label": "API" }
@@ -15,7 +25,8 @@
       "extensions": [
         "ms-python.python",
         "charliermarsh.ruff",
-        "ms-python.mypy-type-checker"
+        "ms-python.mypy-type-checker",
+        "anthropic.claude-code"
       ],
       "settings": {
         "python.defaultInterpreterPath": "/home/vscode/.venv/bin/python"

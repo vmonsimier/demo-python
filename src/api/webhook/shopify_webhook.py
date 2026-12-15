@@ -81,8 +81,8 @@ async def receive_shopify_order(
     # Démo : traitement immédiat (dans un thread, l'appel ERP peut être lent).
     # En production : on enregistre seulement le webhook, on répond 200 tout de suite,
     # et un worker (vraie file d'attente) traite les webhooks RECEIVED.
-    # Si le service plante (500), le webhook reste RECEIVED : la nouvelle livraison
-    # de Shopify sera traitée, pas prise pour un doublon.
+    # Si le service plante (500), le webhook reste RECEIVED : la nouvelle livraison de Shopify
+    # est retraitée, et une commande restée PENDING est renvoyée à l'ERP (« au moins une fois »).
     outcome = await run_in_threadpool(order_service.receive, order)
     await run_in_threadpool(webhook_service.mark_processed, webhook)
     return {"status": outcome}
